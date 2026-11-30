@@ -89,7 +89,7 @@ test('errors when project is missing locally', async () => {
 })
 
 test('errors when no local .aio configuration is found', async () => {
-  setConfigMock(undefined)
+  setConfigMock(null)
   await expect(TheCommand.run([])).rejects.toThrow(
     'This app is not set to use any Org/Project/Workspace yet. Run `aio app use` to configure it.'
   )

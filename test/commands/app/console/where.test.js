@@ -55,7 +55,7 @@ test('--json and --yml cannot be used together', async () => {
 })
 
 test('errors when no local .aio configuration is found', async () => {
-  setConfigMock(undefined)
+  setConfigMock(null)
   await expect(TheCommand.run([])).rejects.toThrow(
     'This app is not set to use any Org/Project/Workspace yet. Run `aio app use` to configure it.'
   )
@@ -121,7 +121,7 @@ test('--json output', async () => {
   const logSpy = jest.spyOn(TheCommand.prototype, 'log').mockReturnValue()
   await TheCommand.run(['--json'])
   expect(logSpy).toHaveBeenCalledWith(JSON.stringify({
-    org: { name: 'org name', id: 'org-id' },
+    org: { id: 'org-id', name: 'org name' },
     project: { name: 'projectname', id: 'projectid' },
     workspace: { name: 'workspacename', id: 'workspaceid' }
   }, null, 2))
