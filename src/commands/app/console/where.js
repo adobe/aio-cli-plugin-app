@@ -56,4 +56,6 @@ WhereCommand.flags = {
 
 WhereCommand.args = {}
 
+WhereCommand.aliases = ['app:where']
+
 module.exports = WhereCommand

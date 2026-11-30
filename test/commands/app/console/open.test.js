@@ -44,6 +44,7 @@ test('exports', async () => {
   expect(typeof TheCommand).toEqual('function')
   expect(TheCommand.prototype instanceof BaseCommand).toBeTruthy()
   expect(typeof TheCommand.description).toBe('string')
+  expect(TheCommand.aliases).toEqual(['app:open'])
 })
 
 test('opens the workspace details url for a complete config (prod)', async () => {

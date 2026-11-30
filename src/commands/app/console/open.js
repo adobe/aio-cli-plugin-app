@@ -39,4 +39,6 @@ OpenCommand.flags = {
 
 OpenCommand.args = {}
 
+OpenCommand.aliases = ['app:open']
+
 module.exports = OpenCommand

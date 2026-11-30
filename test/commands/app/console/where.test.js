@@ -41,6 +41,7 @@ test('exports', async () => {
   expect(typeof TheCommand).toEqual('function')
   expect(TheCommand.prototype instanceof BaseCommand).toBeTruthy()
   expect(typeof TheCommand.description).toBe('string')
+  expect(TheCommand.aliases).toEqual(['app:where'])
 })
 
 test('flags', async () => {
