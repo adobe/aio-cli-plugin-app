@@ -15,7 +15,7 @@ const BaseCommand = require('../../../src/BaseCommand')
 const { defaultHttpServerPort: SERVER_DEFAULT_PORT } = require('../../../src/lib/defaults')
 const dataMocks = require('../../data-mocks/config-loader')
 const cloneDeep = require('lodash.clonedeep')
-const open = require('open')
+const open = jest.fn()
 const { ux } = require('@oclif/core')
 
 jest.mock('@oclif/core', () => {
@@ -31,7 +31,7 @@ jest.mock('@oclif/core', () => {
   }
 })
 
-jest.mock('open', () => jest.fn())
+jest.unstable_mockModule('open', () => ({ default: open }))
 jest.mock('../../../src/lib/run-dev')
 const mockRunDev = require('../../../src/lib/run-dev')
 

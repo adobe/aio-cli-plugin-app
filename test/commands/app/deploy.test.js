@@ -17,7 +17,7 @@ const dataMocks = require('../../data-mocks/config-loader')
 const helpersActual = jest.requireActual('../../../src/lib/app-helper.js')
 const authHelpersActual = jest.requireActual('../../../src/lib/auth-helper')
 
-const open = require('open')
+const open = jest.fn()
 const ora = require('ora')
 const mockBundleFunc = jest.fn()
 
@@ -50,7 +50,7 @@ const mockConfigData = {
   }
 }
 
-jest.mock('open', () => jest.fn())
+jest.unstable_mockModule('open', () => ({ default: open }))
 
 jest.mock('../../../src/lib/log-forwarding', () => {
   const orig = jest.requireActual('../../../src/lib/log-forwarding')
