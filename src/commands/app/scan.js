@@ -170,7 +170,7 @@ Scan.description = 'Scan an app package for malware and download its PDF report 
 Scan.flags = {
   ...BaseCommand.flags,
   output: Flags.string({
-    description: "PDF report output file path (saved in the user's temporary directory when omitted; overwrites an existing file)",
+    description: 'Output path for the PDF report (default: system temp directory). Existing file is overwritten.',
     char: 'o'
   }),
   timeout: Flags.integer({
