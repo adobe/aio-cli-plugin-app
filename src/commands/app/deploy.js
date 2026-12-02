@@ -292,7 +292,11 @@ class Deploy extends BuildCommand {
       if (flags.open) {
         this.log(chalk.blue(chalk.bold(`Opening your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
         const { default: open } = await import('open')
-        open(launchUrl)
+        try {
+          await open(launchUrl)
+        } catch (e) {
+          this.warn(`Could not open browser: ${e.message}`)
+        }
       } else {
         this.log(chalk.blue(chalk.bold(`To view your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
       }

@@ -653,6 +653,19 @@ describe('run', () => {
     expect(command.log).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
   })
 
+  test('deploy should warn and continue if the browser cannot be opened with --open', async () => {
+    command.getAppExtConfigs.mockResolvedValueOnce(createAppConfig(command.appConfig))
+    open.mockReset()
+    open.mockRejectedValueOnce(new Error('spawn xdg-open ENOENT'))
+    mockWebLib.deployWeb.mockResolvedValue('https://example.com')
+
+    command.argv = ['--open']
+    await command.run()
+    expect(command.error).toHaveBeenCalledTimes(0)
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
+    expect(command.warn).toHaveBeenCalledWith('Could not open browser: spawn xdg-open ENOENT')
+  })
+
   test('deploy should show ui and exc url if AIO_LAUNCH_PREFIX_URL is set', async () => {
     command.getAppExtConfigs.mockResolvedValueOnce(createAppConfig(command.appConfig))
     mockWebLib.deployWeb.mockResolvedValue('https://example.com')
