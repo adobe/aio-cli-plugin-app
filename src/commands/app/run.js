@@ -120,7 +120,12 @@ class Run extends BaseCommand {
         spinner.start()
       }
     const inprocHook = this.config.runHook.bind(this.config)
+    if (!verboseOutput) {
+      // onProgress only sets the spinner text, so the spinner has to be running to show it
+      spinner.start('Starting your app...')
+    }
     const frontendUrl = await runDev(config, this.config.dataDir, runOptions, onProgress, inprocHook)
+    spinner.stop()
     try {
       await runInProcess(config.hooks['post-app-run'], config)
     } catch (err) {
