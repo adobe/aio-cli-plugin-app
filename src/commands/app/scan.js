@@ -30,7 +30,7 @@ class Scan extends BaseCommand {
     aioLogger.debug(`args: ${JSON.stringify(args, null, 2)}`)
     aioLogger.debug(`flags: ${JSON.stringify(flags, null, 2)}`)
 
-    const outputPath = flags.output === undefined ? undefined : path.resolve(flags.output)
+    const outputPath = flags.output ? path.resolve(flags.output) : undefined
     const { accessToken } = await getAccessToken()
 
     aioLogger.debug(`Access token obtained: ${Boolean(accessToken)}`)
