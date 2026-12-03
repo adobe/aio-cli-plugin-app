@@ -18,6 +18,9 @@ const cloneDeep = require('lodash.clonedeep')
 const open = require('open')
 const { ux } = require('@oclif/core')
 
+const mockSpinner = { start: jest.fn(), stop: jest.fn(), info: jest.fn(), text: '' }
+jest.mock('ora', () => jest.fn(() => mockSpinner))
+
 jest.mock('@oclif/core', () => {
   return {
     ...jest.requireActual('@oclif/core'),
@@ -233,6 +236,7 @@ describe('run', () => {
   })
 
   test('app:run calls log spinner --verbose', async () => {
+    mockSpinner.start.mockClear()
     mockFSExists([PRIVATE_KEY_PATH, PUB_CERT_PATH])
     mockRunDev.mockImplementation((config, dataDir, options, logFunc) => {
       logFunc('boo')
@@ -247,6 +251,8 @@ describe('run', () => {
   })
 
   test('app:run calls log spinner not verbose', async () => {
+    mockSpinner.start.mockClear()
+    mockSpinner.stop.mockClear()
     mockFSExists([PRIVATE_KEY_PATH, PUB_CERT_PATH])
     mockRunDev.mockImplementation((config, dataDir, options, logFunc) => {
       logFunc('boo')
@@ -257,6 +263,12 @@ describe('run', () => {
     await command.run()
     expect(command.error).toHaveBeenCalledTimes(0)
     expect(mockRunDev).toHaveBeenCalledTimes(1)
+
+    // the spinner must be started so that the progress text is shown, and stopped before the URLs
+    expect(mockSpinner.start).toHaveBeenCalledTimes(1)
+    expect(mockSpinner.text).toBe('boo')
+    expect(mockSpinner.stop).toHaveBeenCalled()
+    expect(mockSpinner.start.mock.invocationCallOrder[0]).toBeLessThan(mockRunDev.mock.invocationCallOrder[0])
   })
 
   test('app:run with manifest and no certificates', async () => {
