@@ -30,8 +30,7 @@ class Scan extends BaseCommand {
     aioLogger.debug(`args: ${JSON.stringify(args, null, 2)}`)
     aioLogger.debug(`flags: ${JSON.stringify(flags, null, 2)}`)
 
-    // capture the current working directory since packing the app changes it
-    const reportDirectory = process.cwd()
+    const outputPath = flags.output ? path.resolve(flags.output) : undefined
     const { accessToken } = await getAccessToken()
 
     aioLogger.debug(`Access token obtained: ${Boolean(accessToken)}`)
@@ -68,7 +67,7 @@ class Scan extends BaseCommand {
         return result
       }
 
-      await this.downloadAndSaveReport(result.reportUrl, deployServiceUrl, tempDir, flags.output, options, reportDirectory)
+      await this.downloadAndSaveReport(result.reportUrl, deployServiceUrl, tempDir, outputPath, options)
       return result
     } catch (error) {
       if (controller.signal.aborted) {
@@ -81,19 +80,19 @@ class Scan extends BaseCommand {
     }
   }
 
-  getReportPath (outputPath, disposition, directory) {
-    if (outputPath !== undefined) return path.resolve(directory, outputPath)
+  getReportPath (outputPath, disposition) {
+    if (outputPath !== undefined) return outputPath
 
     const match = /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(disposition || '')
     const filename = (match?.[1] ?? match?.[2] ?? '').split(/[\\/]/).pop()
     if (filename && filename !== '.' && filename !== '..' &&
       !Array.from(filename).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
-      return path.join(directory, filename)
+      return path.join(os.tmpdir(), filename)
     }
-    return path.join(directory, `scan-report-${Date.now()}.pdf`)
+    return path.join(os.tmpdir(), `scan-report-${Date.now()}.pdf`)
   }
 
-  async downloadAndSaveReport (reportUrl, deployServiceUrl, tempDir, outputPath, options, reportDirectory) {
+  async downloadAndSaveReport (reportUrl, deployServiceUrl, tempDir, outputPath, options) {
     const url = new URL(reportUrl, `${deployServiceUrl}/`).href
     aioLogger.debug(`Downloading scan report from ${url}`)
 
@@ -104,7 +103,7 @@ class Scan extends BaseCommand {
       report = await this.request(url, options, [200, 429, 503])
     }
 
-    const reportPath = this.getReportPath(outputPath, report.headers.get('content-disposition'), reportDirectory)
+    const reportPath = this.getReportPath(outputPath, report.headers.get('content-disposition'))
     const tempReport = path.join(tempDir, 'report.pdf')
     await pipeline(report.body, fs.createWriteStream(tempReport, { mode: 0o600 }), { signal: options.signal })
     await fs.copyFile(tempReport, reportPath)
@@ -167,12 +166,11 @@ class Scan extends BaseCommand {
   }
 }
 
-Scan.hidden = true
 Scan.description = 'Scan an app package for malware and download its PDF report when available'
 Scan.flags = {
   ...BaseCommand.flags,
   output: Flags.string({
-    description: 'PDF report output path (overwrites an existing file)',
+    description: 'Output path for the PDF report (default: system temp directory). Existing file is overwritten.',
     char: 'o'
   }),
   timeout: Flags.integer({

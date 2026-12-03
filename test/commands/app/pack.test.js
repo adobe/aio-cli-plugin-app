@@ -40,7 +40,7 @@ test('passes packaging defaults to the shared helper', async () => {
     includeLockFile: true,
     verbose: undefined
   })
-  expect(command.config.runCommand).not.toHaveBeenCalled()
+  expect(command.config.runCommand).toHaveBeenCalledWith('app:scan', ['.'])
 })
 
 test('passes packaging options and forwards scan options', async () => {
