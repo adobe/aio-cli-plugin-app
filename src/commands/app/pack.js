@@ -55,7 +55,7 @@ Pack.flags = {
   ...BaseCommand.flags,
   scan: Flags.boolean({
     description: 'Scan for malware before packaging the app',
-    default: false,
+    default: true,
     allowNo: true
   }),
   'lock-file': Flags.boolean({
