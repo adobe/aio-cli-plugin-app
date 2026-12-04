@@ -12,7 +12,6 @@ governing permissions and limitations under the License.
 
 const ora = require('ora')
 const chalk = require('chalk')
-const open = require('open')
 
 const BaseCommand = require('../../BaseCommand')
 const BuildCommand = require('./build')
@@ -331,7 +330,12 @@ class Deploy extends BuildCommand {
       const launchUrl = this.getLaunchUrlPrefix() + deployedFrontendUrl
       if (flags.open) {
         this.log(chalk.blue(chalk.bold(`Opening your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
-        open(launchUrl)
+        const { default: open } = await import('open')
+        try {
+          await open(launchUrl)
+        } catch (e) {
+          this.warn(`Could not open browser: ${e.message}`)
+        }
       } else {
         this.log(chalk.blue(chalk.bold(`To view your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
       }

@@ -15,7 +15,6 @@ const chalk = require('chalk')
 const fs = require('fs-extra')
 const https = require('https')
 const getPort = require('get-port')
-const open = require('open')
 
 const { Flags, ux } = require('@oclif/core')
 const coreConfig = require('@adobe/aio-lib-core-config')
@@ -125,7 +124,12 @@ class Run extends BaseCommand {
       const launchUrl = this.getLaunchUrlPrefix() + frontendUrl
       if (flags.open) {
         this.log(chalk.blue(chalk.bold(`Opening your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
-        open(launchUrl)
+        const { default: open } = await import('open')
+        try {
+          await open(launchUrl)
+        } catch (e) {
+          this.warn(`Could not open browser: ${e.message}`)
+        }
       } else {
         this.log(chalk.blue(chalk.bold(`To view your deployed application in the Experience Cloud shell:\n  -> ${launchUrl}`)))
       }
@@ -186,7 +190,12 @@ class Run extends BaseCommand {
     const actualPort = await getPort({ port })
     server.listen(actualPort)
     this.log('A self signed development certificate has been generated, you will need to accept it in your browser in order to use it.')
-    open(`https://localhost:${actualPort}`)
+    const { default: open } = await import('open')
+    try {
+      await open(`https://localhost:${actualPort}`)
+    } catch (e) {
+      this.warn(`Could not open browser: ${e.message}`)
+    }
     ux.action.start('Waiting for the certificate to be accepted.')
     // eslint-disable-next-line no-unmodified-loop-condition
     while (!certAccepted && Date.now() - startTime < 20000) {

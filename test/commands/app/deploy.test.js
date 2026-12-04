@@ -17,7 +17,7 @@ const dataMocks = require('../../data-mocks/config-loader')
 const helpersActual = jest.requireActual('../../../src/lib/app-helper.js')
 const authHelpersActual = jest.requireActual('../../../src/lib/auth-helper')
 
-const open = require('open')
+const open = jest.fn()
 const ora = require('ora')
 const mockBundleFunc = jest.fn()
 
@@ -50,7 +50,7 @@ const mockConfigData = {
   }
 }
 
-jest.mock('open', () => jest.fn())
+jest.unstable_mockModule('open', () => ({ default: open }))
 
 jest.mock('../../../src/lib/log-forwarding', () => {
   const orig = jest.requireActual('../../../src/lib/log-forwarding')
@@ -741,6 +741,19 @@ describe('run', () => {
     expect(command.error).toHaveBeenCalledTimes(0)
     expect(open).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
     expect(command.log).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
+  })
+
+  test('deploy should warn and continue if the browser cannot be opened with --open', async () => {
+    command.getAppExtConfigs.mockResolvedValueOnce(createAppConfig(command.appConfig))
+    open.mockReset()
+    open.mockRejectedValueOnce(new Error('spawn xdg-open ENOENT'))
+    mockWebLib.deployWeb.mockResolvedValue('https://example.com')
+
+    command.argv = ['--open']
+    await command.run()
+    expect(command.error).toHaveBeenCalledTimes(0)
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('https://example.com'))
+    expect(command.warn).toHaveBeenCalledWith('Could not open browser: spawn xdg-open ENOENT')
   })
 
   test('deploy should show ui and exc url if AIO_LAUNCH_PREFIX_URL is set', async () => {
