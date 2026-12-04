@@ -32,7 +32,7 @@ beforeEach(() => {
     name: 'projectname',
     id: 'projectid',
     org: { name: 'org name', id: 'org-id' },
-    workspace: { name: 'workspacename', id: 'workspaceid' }
+    workspace: { name: 'workspacename', id: 'workspaceid', title: 'ws title', details: { credentials: [] } }
   }
   setConfigMock()
 })
@@ -124,7 +124,7 @@ test('--json output', async () => {
   expect(logSpy).toHaveBeenCalledWith(JSON.stringify({
     org: { id: 'org-id', name: 'org name' },
     project: { name: 'projectname', id: 'projectid' },
-    workspace: { name: 'workspacename', id: 'workspaceid' }
+    workspace: { id: 'workspaceid', name: 'workspacename' }
   }, null, 2))
 })
 

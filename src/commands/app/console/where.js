@@ -23,7 +23,12 @@ class WhereCommand extends BaseCommand {
       this.error('This app is not set to use any Org/Project/Workspace yet. Run `aio app use` to configure it.')
     }
 
-    const currentConfig = loadCurrentConfiguration('local')
+    const { org, project, workspace } = loadCurrentConfiguration('local')
+    const currentConfig = {
+      org,
+      project,
+      workspace: Object.fromEntries(['id', 'name'].filter(k => workspace[k] !== undefined).map(k => [k, workspace[k]]))
+    }
 
     if (flags.json) {
       this.log(JSON.stringify(currentConfig, null, 2))
