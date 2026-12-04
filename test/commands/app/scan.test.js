@@ -92,7 +92,7 @@ test('packages, streams the ZIP, polls and saves the PDF without changing the ap
 
 test.each([1794540000000, 1794540001000])('defaults the report path to the current timestamp %s', timestamp => {
   jest.spyOn(Date, 'now').mockReturnValue(timestamp)
-  expect(command.getReportPath(undefined, null, process.cwd())).toBe(path.resolve(`scan-report-${timestamp}.pdf`))
+  expect(command.getReportPath(undefined, null)).toBe(path.join(os.tmpdir(), `scan-report-${timestamp}.pdf`))
 })
 
 test.each([
@@ -104,16 +104,16 @@ test.each([
   'report\u007f.pdf'
 ])('falls back for an unusable report filename %j', filename => {
   jest.spyOn(Date, 'now').mockReturnValue(1794540000000)
-  expect(command.getReportPath(undefined, `attachment; filename="${filename}"`, workDir))
-    .toBe(path.join(workDir, 'scan-report-1794540000000.pdf'))
+  expect(command.getReportPath(undefined, `attachment; filename="${filename}"`))
+    .toBe(path.join(os.tmpdir(), 'scan-report-1794540000000.pdf'))
 })
 
 test.each([
   'scan report.pdf',
   'rapport-\u00e9.pdf'
 ])('preserves a valid report filename %j', filename => {
-  expect(command.getReportPath(undefined, `attachment; filename="${filename}"`, workDir))
-    .toBe(path.join(workDir, filename))
+  expect(command.getReportPath(undefined, `attachment; filename="${filename}"`))
+    .toBe(path.join(os.tmpdir(), filename))
 })
 
 test.each([
@@ -130,6 +130,9 @@ test.each([
   const initialCwd = process.cwd()
   const appPath = path.join(workDir, 'app')
   await fs.ensureDir(appPath)
+  const reportTempDirectory = path.join(workDir, 'reports')
+  await fs.ensureDir(reportTempDirectory)
+  jest.spyOn(os, 'tmpdir').mockReturnValue(reportTempDirectory)
   jest.spyOn(Date, 'now').mockReturnValue(1794540000000)
   command.argv = [appPath, ...argv]
   pack.mockImplementation(async ({ output }) => {
@@ -145,7 +148,7 @@ test.each([
     }))
   try {
     process.chdir(workDir)
-    const savedPath = path.join(process.cwd(), filename)
+    const savedPath = path.join(argv.length ? process.cwd() : reportTempDirectory, filename)
     await command.run()
     expect(await fs.readFile(savedPath, 'utf8')).toBe('%PDF-report')
     expect(command.log).toHaveBeenCalledWith(`For more information, please view the detailed report at ${savedPath}`)
