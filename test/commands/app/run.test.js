@@ -15,7 +15,7 @@ const BaseCommand = require('../../../src/BaseCommand')
 const { defaultHttpServerPort: SERVER_DEFAULT_PORT } = require('../../../src/lib/defaults')
 const dataMocks = require('../../data-mocks/config-loader')
 const cloneDeep = require('lodash.clonedeep')
-const open = require('open')
+const open = jest.fn()
 const { ux } = require('@oclif/core')
 
 jest.mock('@oclif/core', () => {
@@ -31,7 +31,7 @@ jest.mock('@oclif/core', () => {
   }
 })
 
-jest.mock('open', () => jest.fn())
+jest.unstable_mockModule('open', () => ({ default: open }))
 jest.mock('../../../src/lib/run-dev')
 const mockRunDev = require('../../../src/lib/run-dev')
 
@@ -348,6 +348,21 @@ describe('run', () => {
     expect(open).toHaveBeenCalledWith(expect.stringContaining('http://localhost:1111'))
   })
 
+  test('run should warn and continue if the browser cannot be opened with --open', async () => {
+    mockConfig.get.mockReturnValue(null)
+    mockFSExists([PRIVATE_KEY_PATH, PUB_CERT_PATH])
+    mockRunDev.mockResolvedValue('http://localhost:1111')
+    open.mockRejectedValueOnce(new Error('spawn xdg-open ENOENT'))
+    command.warn = jest.fn()
+    command.argv = ['--open']
+    command.getAppExtConfigs.mockResolvedValueOnce(createAppConfig(command.appConfig))
+
+    await command.run()
+    expect(command.error).toHaveBeenCalledTimes(0)
+    expect(command.warn).toHaveBeenCalledWith('Could not open browser: spawn xdg-open ENOENT')
+    expect(command.log).toHaveBeenCalledWith('press CTRL+C to terminate dev environment')
+  })
+
   test('run should show ui and exc url if AIO_LAUNCH_PREFIX_URL is set', async () => {
     mockFSExists([PRIVATE_KEY_PATH, PUB_CERT_PATH])
     mockConfig.get.mockReturnValue('http://prefix?fake=')
@@ -535,6 +550,34 @@ describe('run', () => {
     expect(open).toHaveBeenCalledWith('https://localhost:1111')
     expect(ux.action.start).toHaveBeenCalledWith('Waiting for the certificate to be accepted.')
     expect(ux.action.stop).toHaveBeenCalledWith()
+    expect(command.log).toHaveBeenCalledWith('Great, you accepted the certificate!')
+  })
+
+  test('app:run with UI and no certs, should warn if the browser cannot be opened for certificate validation', async () => {
+    mockConfig.get.mockReturnValue(null)
+    mockFS.readFile.mockImplementation(async f => {
+      if (f === PRIVATE_KEY_PATH) {
+        return Buffer.from('private key')
+      }
+      if (f === PUB_CERT_PATH) {
+        return Buffer.from('public cert')
+      }
+      return Buffer.from('fake content')
+    })
+    mockHttpsServerInstance.listen.mockImplementation(() => {
+      mockHttpsServerInstance.args.func({}, { writeHead: jest.fn(), end: () => {} })
+    })
+    getPort.mockReturnValue(1111)
+    open.mockRejectedValueOnce(new Error('spawn xdg-open ENOENT'))
+    command.warn = jest.fn()
+
+    command.argv = []
+    command.getAppExtConfigs.mockResolvedValueOnce(createAppConfig(command.appConfig))
+
+    await command.run()
+    expect(command.error).toHaveBeenCalledTimes(0)
+    expect(open).toHaveBeenCalledWith('https://localhost:1111')
+    expect(command.warn).toHaveBeenCalledWith('Could not open browser: spawn xdg-open ENOENT')
     expect(command.log).toHaveBeenCalledWith('Great, you accepted the certificate!')
   })
 
