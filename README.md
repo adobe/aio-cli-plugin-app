@@ -62,6 +62,9 @@ Errors from the deploy and undeploy hooks and from the `build-actions`, `build-s
 * [`aio app add web-assets`](#aio-app-add-web-assets)
 * [`aio app build`](#aio-app-build)
 * [`aio app clean`](#aio-app-clean)
+* [`aio app console`](#aio-app-console)
+* [`aio app console open`](#aio-app-console-open)
+* [`aio app console where`](#aio-app-console-where)
 * [`aio app create [PATH]`](#aio-app-create-path)
 * [`aio app delete`](#aio-app-delete)
 * [`aio app delete action [ACTION-NAME]`](#aio-app-delete-action-action-name)
@@ -79,6 +82,7 @@ Errors from the deploy and undeploy hooks and from the `build-actions`, `build-s
 * [`aio app logs`](#aio-app-logs)
 * [`aio app pack [PATH]`](#aio-app-pack-path)
 * [`aio app run`](#aio-app-run)
+* [`aio app scan [PATH]`](#aio-app-scan-path)
 * [`aio app test`](#aio-app-test)
 * [`aio app undeploy`](#aio-app-undeploy)
 * [`aio app use [CONFIG_FILE_PATH]`](#aio-app-use-config_file_path)
@@ -100,7 +104,7 @@ DESCRIPTION
   Create, run, test, and deploy Adobe I/O Apps
 ```
 
-_See code: [src/commands/app/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/index.js)_
+_See code: [src/commands/app/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/index.js)_
 
 ## `aio app add`
 
@@ -119,7 +123,7 @@ DESCRIPTION
   Add a new component to an existing Adobe I/O App
 ```
 
-_See code: [src/commands/app/add/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/index.js)_
+_See code: [src/commands/app/add/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/index.js)_
 
 ## `aio app add action`
 
@@ -145,7 +149,7 @@ ALIASES
   $ aio app add actions
 ```
 
-_See code: [src/commands/app/add/action.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/action.js)_
+_See code: [src/commands/app/add/action.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/action.js)_
 
 ## `aio app add ci`
 
@@ -164,7 +168,7 @@ DESCRIPTION
   Add CI files
 ```
 
-_See code: [src/commands/app/add/ci.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/ci.js)_
+_See code: [src/commands/app/add/ci.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/ci.js)_
 
 ## `aio app add event`
 
@@ -190,7 +194,7 @@ ALIASES
   $ aio app add events
 ```
 
-_See code: [src/commands/app/add/event.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/event.js)_
+_See code: [src/commands/app/add/event.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/event.js)_
 
 ## `aio app add extension`
 
@@ -217,7 +221,7 @@ ALIASES
   $ aio app add extensions
 ```
 
-_See code: [src/commands/app/add/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/extension.js)_
+_See code: [src/commands/app/add/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/extension.js)_
 
 ## `aio app add service`
 
@@ -242,7 +246,7 @@ ALIASES
   $ aio app add services
 ```
 
-_See code: [src/commands/app/add/service.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/service.js)_
+_See code: [src/commands/app/add/service.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/service.js)_
 
 ## `aio app add web-assets`
 
@@ -264,7 +268,7 @@ DESCRIPTION
   Add web assets support
 ```
 
-_See code: [src/commands/app/add/web-assets.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/add/web-assets.js)_
+_See code: [src/commands/app/add/web-assets.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/add/web-assets.js)_
 
 ## `aio app build`
 
@@ -286,7 +290,8 @@ FLAGS
       --[no-]force-build        [default: true] Force a build even if one already exists
       --version                 Show version
       --[no-]web-assets         [default: true] Build web-assets if any
-      --web-optimize            [default: false] Enable optimization (minification) of js/css/html
+      --[no-]web-optimize       [default: true if NODE_ENV=production, false otherwise] Enable optimization
+                                (minification) of js/css/html
 
 DESCRIPTION
   Build an Adobe I/O App
@@ -295,10 +300,11 @@ DESCRIPTION
   Use the --force-build flag to force a build even if one already exists.
 
   Set AIO_RELOAD_CONFIG_ON_PRE_HOOKS=pre-app-build (or true) to reload app.config.yaml (and its included files) after
-  the pre-app-build hook, so extensions added or removed by the hook are built, or skipped, in the same run.
+  the
+  pre-app-build hook, so extensions added or removed by the hook are built, or skipped, in the same run.
 ```
 
-_See code: [src/commands/app/build.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/build.js)_
+_See code: [src/commands/app/build.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/build.js)_
 
 ## `aio app clean`
 
@@ -324,7 +330,73 @@ DESCRIPTION
   Note that this will require a full rebuild on your next build command.
 ```
 
-_See code: [src/commands/app/clean.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/clean.js)_
+_See code: [src/commands/app/clean.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/clean.js)_
+
+## `aio app console`
+
+Display Adobe Developer Console org/project/workspace configuration for this app
+
+```
+USAGE
+  $ aio app console [-v] [--version] [--config-validation]
+
+FLAGS
+  -v, --verbose                 Verbose output
+      --[no-]config-validation  [default: true] Validate the app configuration file(s) before continuing.
+      --version                 Show version
+
+DESCRIPTION
+  Display Adobe Developer Console org/project/workspace configuration for this app
+```
+
+_See code: [src/commands/app/console/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/console/index.js)_
+
+## `aio app console open`
+
+Open the Adobe Developer Console workspace this app is set to use (as set by `aio app use`) in the default web browser
+
+```
+USAGE
+  $ aio app console open [-v] [--version] [--config-validation]
+
+FLAGS
+  -v, --verbose                 Verbose output
+      --[no-]config-validation  [default: true] Validate the app configuration file(s) before continuing.
+      --version                 Show version
+
+DESCRIPTION
+  Open the Adobe Developer Console workspace this app is set to use (as set by `aio app use`) in the default web browser
+
+ALIASES
+  $ aio app open
+```
+
+_See code: [src/commands/app/console/open.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/console/open.js)_
+
+## `aio app console where`
+
+Display the Adobe Developer Console org/project/workspace configuration this app is set to use (as set by `aio app use`)
+
+```
+USAGE
+  $ aio app console where [-v] [--version] [--config-validation] [-j | -y]
+
+FLAGS
+  -j, --json                    Output json
+  -v, --verbose                 Verbose output
+  -y, --yml                     Output yml
+      --[no-]config-validation  [default: true] Validate the app configuration file(s) before continuing.
+      --version                 Show version
+
+DESCRIPTION
+  Display the Adobe Developer Console org/project/workspace configuration this app is set to use (as set by `aio app
+  use`)
+
+ALIASES
+  $ aio app where
+```
+
+_See code: [src/commands/app/console/where.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/console/where.js)_
 
 ## `aio app create [PATH]`
 
@@ -347,7 +419,7 @@ DESCRIPTION
   Create a new Adobe I/O App with default parameters
 ```
 
-_See code: [src/commands/app/create.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/create.js)_
+_See code: [src/commands/app/create.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/create.js)_
 
 ## `aio app delete`
 
@@ -366,7 +438,7 @@ DESCRIPTION
   Delete a component from an existing Adobe I/O App
 ```
 
-_See code: [src/commands/app/delete/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/index.js)_
+_See code: [src/commands/app/delete/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/index.js)_
 
 ## `aio app delete action [ACTION-NAME]`
 
@@ -393,7 +465,7 @@ ALIASES
   $ aio app delete actions
 ```
 
-_See code: [src/commands/app/delete/action.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/action.js)_
+_See code: [src/commands/app/delete/action.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/action.js)_
 
 ## `aio app delete ci`
 
@@ -413,7 +485,7 @@ DESCRIPTION
   Delete existing CI files
 ```
 
-_See code: [src/commands/app/delete/ci.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/ci.js)_
+_See code: [src/commands/app/delete/ci.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/ci.js)_
 
 ## `aio app delete extension`
 
@@ -440,7 +512,7 @@ ALIASES
   $ aio app delete extensions
 ```
 
-_See code: [src/commands/app/delete/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/extension.js)_
+_See code: [src/commands/app/delete/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/extension.js)_
 
 ## `aio app delete service`
 
@@ -465,7 +537,7 @@ ALIASES
   $ aio app delete services
 ```
 
-_See code: [src/commands/app/delete/service.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/service.js)_
+_See code: [src/commands/app/delete/service.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/service.js)_
 
 ## `aio app delete web-assets`
 
@@ -485,7 +557,7 @@ DESCRIPTION
   Delete existing web assets
 ```
 
-_See code: [src/commands/app/delete/web-assets.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/delete/web-assets.js)_
+_See code: [src/commands/app/delete/web-assets.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/delete/web-assets.js)_
 
 ## `aio app deploy`
 
@@ -519,7 +591,8 @@ FLAGS
       --[no-]publish                [default: true] Publish extension(s) to Exchange
       --version                     Show version
       --[no-]web-assets             [default: true] Deploy web-assets if any
-      --web-optimize                [default: false] Enable optimization (minification) of web js/css/html
+      --[no-]web-optimize           [default: true if NODE_ENV=production, false otherwise] Enable optimization
+                                    (minification) of web js/css/html
 
 DESCRIPTION
   Deploy an Adobe I/O App
@@ -532,12 +605,13 @@ DESCRIPTION
   Use the --force-deploy flag to force deploy changes, regardless of production Workspace being published in Exchange.
 
   Set AIO_RELOAD_CONFIG_ON_PRE_HOOKS to reload app.config.yaml (and its included files) after a pre hook. The
-  pre-app-build hook reloads the list of extensions, so added or removed extensions are built and deployed, or skipped,
-  in the same run. The pre-app-deploy hook refreshes the config of the extension being deployed. Use true for both, or
-  a list of hook names.
+  pre-app-build hook
+  reloads the list of extensions, so added or removed extensions are built and deployed, or skipped, in the same run.
+  The pre-app-deploy hook refreshes the config of the extension being deployed. Use true for both, or a list of hook
+  names.
 ```
 
-_See code: [src/commands/app/deploy.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/deploy.js)_
+_See code: [src/commands/app/deploy.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/deploy.js)_
 
 ## `aio app get-url [ACTION]`
 
@@ -560,7 +634,7 @@ DESCRIPTION
   Get action URLs
 ```
 
-_See code: [src/commands/app/get-url.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/get-url.js)_
+_See code: [src/commands/app/get-url.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/get-url.js)_
 
 ## `aio app info`
 
@@ -583,7 +657,7 @@ DESCRIPTION
   Display settings/configuration in use by an Adobe I/O App
 ```
 
-_See code: [src/commands/app/info.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/info.js)_
+_See code: [src/commands/app/info.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/info.js)_
 
 ## `aio app init [PATH]`
 
@@ -627,7 +701,7 @@ DESCRIPTION
   Create a new Adobe I/O App
 ```
 
-_See code: [src/commands/app/init.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/init.js)_
+_See code: [src/commands/app/init.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/init.js)_
 
 ## `aio app install PATH`
 
@@ -652,7 +726,7 @@ DESCRIPTION
   This command will support installing apps packaged by 'aio app pack'.
 ```
 
-_See code: [src/commands/app/install.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/install.js)_
+_See code: [src/commands/app/install.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/install.js)_
 
 ## `aio app list`
 
@@ -671,7 +745,7 @@ DESCRIPTION
   List components for Adobe I/O App
 ```
 
-_See code: [src/commands/app/list/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/list/index.js)_
+_See code: [src/commands/app/list/index.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/list/index.js)_
 
 ## `aio app list extension`
 
@@ -697,7 +771,7 @@ ALIASES
   $ aio app list extensions
 ```
 
-_See code: [src/commands/app/list/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/list/extension.js)_
+_See code: [src/commands/app/list/extension.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/list/extension.js)_
 
 ## `aio app logs`
 
@@ -722,7 +796,7 @@ DESCRIPTION
   Fetch logs for an Adobe I/O App
 ```
 
-_See code: [src/commands/app/logs.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/logs.js)_
+_See code: [src/commands/app/logs.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/logs.js)_
 
 ## `aio app pack [PATH]`
 
@@ -730,7 +804,7 @@ This command will support packaging apps for redistribution.
 
 ```
 USAGE
-  $ aio app pack [PATH] [-v] [--version] [--config-validation] [--lock-file] [-o <value>]
+  $ aio app pack [PATH] [-v] [--version] [--config-validation] [--scan] [--lock-file] [-o <value>]
 
 ARGUMENTS
   [PATH]  [default: .] Path to the app directory to package
@@ -741,13 +815,14 @@ FLAGS
       --[no-]config-validation  [default: true] Validate the app configuration file(s) before continuing.
       --[no-]lock-file          Include the package-lock.json file in the packaged app. When disabled, compatibility
                                 validation is skipped since the provisioner will use npm install instead of npm ci.
+      --[no-]scan               Scan for malware before packaging the app
       --version                 Show version
 
 DESCRIPTION
   This command will support packaging apps for redistribution.
 ```
 
-_See code: [src/commands/app/pack.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/pack.js)_
+_See code: [src/commands/app/pack.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/pack.js)_
 
 ## `aio app run`
 
@@ -774,7 +849,32 @@ DESCRIPTION
   pre-app-run hook and run the refreshed config of the extension.
 ```
 
-_See code: [src/commands/app/run.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/run.js)_
+_See code: [src/commands/app/run.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/run.js)_
+
+## `aio app scan [PATH]`
+
+Scan an app package for malware and download its PDF report when available
+
+```
+USAGE
+  $ aio app scan [PATH] [-v] [--version] [--config-validation] [-o <value>] [--timeout <value>]
+
+ARGUMENTS
+  [PATH]  [default: .] Path to the app directory to scan
+
+FLAGS
+  -o, --output=<value>          Output path for the PDF report (default: system temp directory). Existing file is
+                                overwritten.
+  -v, --verbose                 Verbose output
+      --[no-]config-validation  [default: true] Validate the app configuration file(s) before continuing.
+      --timeout=<value>         [default: 600] Timeout in seconds for submission, polling and report download
+      --version                 Show version
+
+DESCRIPTION
+  Scan an app package for malware and download its PDF report when available
+```
+
+_See code: [src/commands/app/scan.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/scan.js)_
 
 ## `aio app test`
 
@@ -804,7 +904,7 @@ DESCRIPTION
   If the extension has a hook called 'test' in its 'ext.config.yaml', the script specified will be run instead.
 ```
 
-_See code: [src/commands/app/test.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/test.js)_
+_See code: [src/commands/app/test.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/test.js)_
 
 ## `aio app undeploy`
 
@@ -830,7 +930,7 @@ DESCRIPTION
   Undeploys an Adobe I/O App
 ```
 
-_See code: [src/commands/app/undeploy.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/undeploy.js)_
+_See code: [src/commands/app/undeploy.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/undeploy.js)_
 
 ## `aio app use [CONFIG_FILE_PATH]`
 
@@ -878,5 +978,5 @@ DESCRIPTION
   page in https://developer.adobe.com/console/
 ```
 
-_See code: [src/commands/app/use.js](https://github.com/adobe/aio-cli-plugin-app/blob/14.8.1/src/commands/app/use.js)_
+_See code: [src/commands/app/use.js](https://github.com/adobe/aio-cli-plugin-app/blob/15.0.0/src/commands/app/use.js)_
 <!-- commandsstop -->
