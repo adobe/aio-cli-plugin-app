@@ -19,6 +19,7 @@ const BaseCommand = require('../../BaseCommand')
 const webLib = require('@adobe/aio-lib-web')
 const { runInProcess, buildExtensionPointPayloadWoMetadata, reloadEnvOnPreHooks, HOOKS } = require('../../lib/app-helper')
 const rtLib = require('@adobe/aio-lib-runtime')
+const lambdaCompute = require('../../lib/lambda-compute')
 const { sendAppAssetsUndeployedAuditLog, sendAppUndeployAuditLog } = require('../../lib/audit-logger')
 const { setRuntimeApiHostAndAuthHandler, getAccessToken } = require('../../lib/auth-helper')
 
@@ -143,7 +144,22 @@ class Undeploy extends BaseCommand {
         try {
           const script = await runInProcess(config.hooks['undeploy-actions'], config)
           if (!script) {
-            await rtLib.undeployActions(config)
+            const lambdaEnabled = lambdaCompute.isLambdaEnabled(config)
+            if (lambdaEnabled || lambdaCompute.hasLambdaHistory(config)) {
+              // [hackathon] delete the AWS Lambda functions + mappings of this extension (also when routing was turned off)
+              try {
+                const res = await lambdaCompute.undeployLambdaActions(config, { scope: extName })
+                spinner.succeed(chalk.green(`Un-deployed ${(res.deleted || []).length} AWS Lambda action(s) for ${extName}`))
+              } catch (err) {
+                if (err.status !== 404 || lambdaEnabled) throw err // 404: deploy service without the Lambda API
+              }
+            }
+            if (!lambdaEnabled) {
+              await rtLib.undeployActions(config)
+            } else {
+              const { config: runtimeConfig, hasEntities } = lambdaCompute.runtimeOnlyConfig(config)
+              if (hasEntities) await rtLib.undeployActions(runtimeConfig)
+            }
           }
           spinner.succeed(chalk.green(`Un-deploying actions for ${extName}`))
         } catch (err) {

@@ -13,6 +13,7 @@ Create, Build and Deploy Adobe I/O Apps
 * [aio-cli-plugin-app](#aio-cli-plugin-app)
 * [Usage](#usage)
 * [Environment variables](#environment-variables)
+* [AWS Lambda compute (hackathon prototype)](#aws-lambda-compute-hackathon-prototype)
 * [Commands](#commands)
 <!-- tocstop -->
 
@@ -48,6 +49,134 @@ An extension removed by the hook is skipped with a warning. With `-e`, a reload 
 - Any other value, such as `1` or `true`, fails on all four hooks.
 
 Errors from the deploy and undeploy hooks and from the `build-actions`, `build-static`, `deploy-actions` and `deploy-static` hooks already fail the command.
+
+# AWS Lambda compute (hackathon prototype)
+
+> Prototype, not part of a released version. Requires a deploy service with the `lambda-deploy` plugin
+> (`LAMBDA_DEPLOY_ENABLED=true`).
+
+Actions can run on AWS Lambda instead of I/O Runtime, while `aio app build|deploy|undeploy|get-url`, authentication,
+the web UI and the rest of the App Builder workflow stay the same. The deploy service creates one Lambda function per
+action with an AWS-generated Function URL and stores the `<namespace, workspace, action> -> URL` mapping in DynamoDB.
+
+## How to try it out
+
+**1. Run a deploy service with the Lambda API** (the deploy-service branch with the `lambda-deploy` plugin):
+
+```sh-session
+$ cd deploy-service && npm install
+$ # .env: AWS credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN), AWS_REGION=us-east-1,
+$ #   LAMBDA_DEPLOY_ENABLED=true, LAMBDA_EXECUTION_ROLE_ARN=<IAM role Lambda can assume, with CloudWatch Logs access>,
+$ #   ENVIRONMENT_NAME=prod (prod `aio login`), DISABLED_PLUGINS=runtime-proxy,lambda-runtime,audit-log-api,cdn-api,scans-api
+$ npm run lambda:setup-table                      # one-off: creates the DynamoDB mapping table and its replicas
+$ node --env-file=.env .                          # starts the service on http://localhost:3000
+```
+
+**2. Link this plugin to your installed aio CLI.** The `aio` CLI bundles a released `@adobe/aio-cli-plugin-app`; a
+linked plugin with the same name takes precedence over it.
+
+```sh-session
+$ git clone -b hackathon/lambda-compute https://github.com/santosh-chamoli/aio-cli-plugin-app.git
+$ cd aio-cli-plugin-app
+$ npm install                                     # the link runs the code from this folder, with its node_modules
+$ aio plugins link .
+$ aio plugins                                     # should list: @adobe/aio-cli-plugin-app <version> (link) <path>
+```
+
+Code changes in this folder take effect immediately (no re-link); run `npm install` again after `package.json`
+changes. Use a Node.js version supported by the CLI and this plugin (`engines` in `package.json`); with nvm, link and run
+`aio` with the same Node.js version. Linking does not modify the aio-cli installation itself.
+
+**3. Opt the app into AWS Lambda.** In your app (after `aio login` and `aio app use`), add a `compute` block to
+`runtimeManifest` in `app.config.yaml` (or an `ext.config.yaml`):
+
+```yaml
+application:
+  runtimeManifest:
+    compute:
+      provider: aws-lambda       # route the actions of this manifest to AWS Lambda
+      region: us-east-1          # optional; must be allowed by the deploy service
+    packages:
+      ...                        # unchanged; actions must use a Node.js runtime, e.g. runtime: nodejs:22
+```
+
+**4. Deploy against the local deploy service.** Only the Lambda calls go to it; Runtime calls, log forwarding and
+audit events keep using the regular deploy service.
+
+```sh-session
+$ cd <your app>
+$ export AIO_LAMBDA_DEPLOY_SERVICE_URL=http://localhost:3000
+$ export NO_PROXY=localhost,127.0.0.1             # if an HTTP(S) proxy is configured in your shell
+$ aio app deploy                                  # prints "AWS Lambda actions (<region>):" with the Function URLs
+$ aio app get-url                                 # Lambda URLs listed under "AWS Lambda URLs"
+```
+
+`web-src/src/config.json` now contains the Function URLs, so the deployed UI calls the Lambda functions.
+
+**5. Clean up.**
+
+```sh-session
+$ aio app undeploy                                # deletes the Lambda functions and their mappings
+$ aio plugins unlink @adobe/aio-cli-plugin-app    # back to the bundled plugin
+```
+
+## Configuration reference
+
+All options of the `compute` block, with per-action overrides:
+
+```yaml
+application:
+  runtimeManifest:
+    compute:
+      provider: aws-lambda            # 'aws-lambda' | 'runtime' (default: runtime)
+      region: eu-west-1               # optional; must be allowed by the deploy service
+      migrateFromRuntime: true        # optional; delete the Lambda-routed actions from I/O Runtime after deploy
+      defaults:                       # optional; used when an action does not set them
+        memorySize: 512               # MB  -> Lambda MemorySize (128-10240)
+        timeout: 30000                # ms  -> Lambda Timeout (max 900 s)
+        reservedConcurrency: 5        #     -> Lambda reserved concurrency
+    packages:
+      my-pkg:
+        actions:
+          generic:
+            function: actions/generic/index.js
+            runtime: nodejs:22        # Node.js only (nodejs:20/22/24)
+            web: 'yes'
+            limits: { memorySize: 1024, timeout: 120000 }
+            compute: { reservedConcurrency: 10 }
+          legacy:
+            function: actions/legacy/index.js
+            web: 'yes'
+            compute: { provider: runtime }   # workload routing: this action stays on I/O Runtime
+```
+
+Sequences, triggers, rules and APIs stay on I/O Runtime and cannot reference Lambda-routed actions; docker actions
+cannot be routed to Lambda. `require-adobe-auth` is enforced by the function (IMS token validation).
+
+## What changes in the commands
+
+| Command | With Lambda-routed actions |
+|---|---|
+| `aio app build` | Builds actions as usual. `web-src/src/config.json` uses the Lambda URLs of the last deploy (`dist/<ext>/lambda-action-urls.json`) or `https://unresolved.invalid/...` placeholders, because Function URLs only exist after deploy. |
+| `aio app deploy` | Build actions -> create/update the Lambda functions (no deletions) -> write `config.json` with the Function URLs -> build and deploy the web assets -> deploy the I/O Runtime-routed actions -> publish extension points -> only then delete what is no longer needed (migrated I/O Runtime actions, Lambda functions no longer routed to Lambda, functions left behind by a region change). |
+| `aio app deploy -a <action>` | Deploys only the listed actions; never deletes anything. |
+| `aio app deploy --no-actions` | Reads the current Lambda URLs from the deploy service for `config.json` and publishing. |
+| `aio app undeploy` | Deletes the extension's Lambda functions and mappings, and undeploys the remaining I/O Runtime entities. |
+| `aio app get-url` | Lists the Lambda URLs under "AWS Lambda URLs". |
+
+If routing is later turned off (no Lambda-routed actions, but a `compute` block or a URL cache remains), deploy and
+undeploy still remove the previously created Lambda functions.
+
+## Lambda environment variables
+
+| Variable | Purpose |
+|---|---|
+| `AIO_DEPLOY_SERVICE_URL` | Existing: deploy service base URL (Runtime proxy and Lambda API). |
+| `AIO_LAMBDA_DEPLOY_SERVICE_URL` | Override only the Lambda API base URL, e.g. `http://localhost:3000` for a locally running deploy service. |
+
+Implementation: `src/lib/lambda-compute.js` (routing, deploy-service client, URL handling) and the Lambda paths in
+`src/commands/app/{build,deploy,undeploy,get-url}.js`. Tests: `test/commands/lib/lambda-compute.test.js`,
+`test/commands/app/deploy-lambda.test.js`.
 
 # Commands
 

@@ -384,9 +384,11 @@ async function buildExcShellViewExtensionMetadata (libConsoleCLI, aioConfig) {
  * Build extension points payload from configuration all extension configurations
  *
  * @param {Array} extConfigs array resulting from BaseCommand.getAppExtConfigs
+ * @param {object} [lambdaActionUrls] [hackathon] AWS Lambda Function URLs per extension ({ extName: { 'pkg/action': url } })
  * @returns {object} extension registry payload
  */
-function buildExtensionPointPayloadWoMetadata (extConfigs) {
+function buildExtensionPointPayloadWoMetadata (extConfigs, lambdaActionUrls = {}) {
+  const lambdaCompute = require('./lambda-compute')
   // Example input:
   //   application: {...}
   //   dx/excshell/1:
@@ -422,7 +424,9 @@ function buildExtensionPointPayloadWoMetadata (extConfigs) {
       if (extPointConfig.app.hasBackend) {
         // note: 3rd arg, _isLocalDev is not used in RuntimeLib
         // there is no such thing as --local anymore
-        actionUrls = RuntimeLib.utils.getActionUrls(extPointConfig, false, false)
+        actionUrls = lambdaCompute.isLambdaEnabled(extPointConfig)
+          ? lambdaCompute.mergeActionUrls(extPointConfig, lambdaActionUrls[extPointName] || {}).urls
+          : RuntimeLib.utils.getActionUrls(extPointConfig, false, false)
       }
       Object.entries(extPointConfig.operations)
         .forEach(([opName, opList]) => {

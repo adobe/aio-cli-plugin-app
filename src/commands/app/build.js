@@ -17,6 +17,7 @@ const BaseCommand = require('../../BaseCommand')
 const { Flags } = require('@oclif/core')
 const { runInProcess, writeConfig, reloadEnvOnPreHooks, isEnvEnabledForHook, HOOKS } = require('../../lib/app-helper')
 const { runHookOrLog } = require('../../lib/hook-runner')
+const { isLambdaEnabled, mergeActionUrls, readUrlCache } = require('../../lib/lambda-compute')
 const RuntimeLib = require('@adobe/aio-lib-runtime')
 const { bundle } = require('@adobe/aio-lib-web')
 const fs = require('fs-extra')
@@ -68,15 +69,6 @@ class Build extends BaseCommand {
    * @returns {Promise<object|undefined>} the reloaded extension configs, if the config was reloaded
    */
   async buildOneExt (name, config, flags, spinner, reloadConfig = false) {
-    const onProgress = !flags.verbose
-      ? info => {
-        spinner.text = info
-      }
-      : info => {
-        spinner.info(chalk.dim(`${info}`))
-        spinner.start()
-      }
-
     const filterActions = flags.action
     await runHookOrLog(HOOKS.PRE_APP_BUILD, config.hooks[HOOKS.PRE_APP_BUILD], config, this.log.bind(this))
     reloadEnvOnPreHooks(HOOKS.PRE_APP_BUILD)
@@ -122,43 +114,85 @@ class Build extends BaseCommand {
       }
     }
     if (flags['web-assets']) {
-      if (config.app.hasFrontend && (flags['force-build'] || !fs.existsSync(config.web.distProd))) {
-        if (config.app.hasBackend) {
-          // note: 3rd arg, _isLocalDev is not used in RuntimeLib
-          // there is no such thing as --local anymore
-          const urls = RuntimeLib.utils.getActionUrls(config, false, false, true)
-          await writeConfig(config.web.injectedConfig, urls)
-        }
-        spinner.start('Building web assets')
-        try {
-          const script = await runInProcess(config.hooks['build-static'], config)
-          if (script) {
-            spinner.fail(chalk.green(`build-static skipped by hook '${name}'`))
-          } else {
-            const entries = config.web.src + '/**/*.html'
-            const bundleOptions = {
-              shouldDisableCache: true,
-              shouldContentHash: flags['content-hash'],
-              shouldOptimize: flags['web-optimize'] ?? process.env.NODE_ENV === 'production',
-              logLevel: flags.verbose ? 'verbose' : 'warn'
-            }
-            // empty the dist folder to prevent an S3 explosion
-            fs.emptyDirSync(config.web.distProd)
-            const bundler = await bundle(entries, config.web.distProd, bundleOptions, onProgress)
-            await bundler.run()
-            spinner.succeed(chalk.green(`Building web assets for '${name}'`))
-          }
-        } catch (err) {
-          spinner.fail(chalk.green(`Building web assets for '${name}'`))
-          throw err
-        }
-      } else {
-        // TODO: specify which ... keep this useful
-        spinner.info(chalk.green(`No frontend or a build already exists, skipping frontend build for '${name}'`))
-      }
+      await this.buildWebOneExt(name, config, flags, spinner)
     }
     await runHookOrLog(HOOKS.POST_APP_BUILD, config.hooks[HOOKS.POST_APP_BUILD], config, this.log.bind(this))
     return reloaded
+  }
+
+  /**
+   * Builds the web assets of one extension: writes web/src/config.json (action URLs) and bundles.
+   *
+   * @param {string} name extension name
+   * @param {object} config extension config
+   * @param {object} flags command flags
+   * @param {object} spinner ora spinner
+   * @param {object} [lambdaUrls] AWS Lambda Function URLs from a deploy ('pkg/action' -> url); defaults to the
+   *   URLs cached by the last `aio app deploy`
+   */
+  async buildWebOneExt (name, config, flags, spinner, lambdaUrls) {
+    const onProgress = !flags.verbose
+      ? info => {
+        spinner.text = info
+      }
+      : info => {
+        spinner.info(chalk.dim(`${info}`))
+        spinner.start()
+      }
+    if (config.app.hasFrontend && (flags['force-build'] || !fs.existsSync(config.web.distProd))) {
+      if (config.app.hasBackend) {
+        await writeConfig(config.web.injectedConfig, this.getWebActionUrls(name, config, spinner, lambdaUrls))
+      }
+      spinner.start('Building web assets')
+      try {
+        const script = await runInProcess(config.hooks['build-static'], config)
+        if (script) {
+          spinner.fail(chalk.green(`build-static skipped by hook '${name}'`))
+        } else {
+          const entries = config.web.src + '/**/*.html'
+          const bundleOptions = {
+            shouldDisableCache: true,
+            shouldContentHash: flags['content-hash'],
+            shouldOptimize: flags['web-optimize'] ?? process.env.NODE_ENV === 'production',
+            logLevel: flags.verbose ? 'verbose' : 'warn'
+          }
+          // empty the dist folder to prevent an S3 explosion
+          fs.emptyDirSync(config.web.distProd)
+          const bundler = await bundle(entries, config.web.distProd, bundleOptions, onProgress)
+          await bundler.run()
+          spinner.succeed(chalk.green(`Building web assets for '${name}'`))
+        }
+      } catch (err) {
+        spinner.fail(chalk.green(`Building web assets for '${name}'`))
+        throw err
+      }
+    } else {
+      // TODO: specify which ... keep this useful
+      spinner.info(chalk.green(`No frontend or a build already exists, skipping frontend build for '${name}'`))
+    }
+  }
+
+  /**
+   * The action URLs injected into web/src/config.json. With AWS Lambda routing, Lambda-routed actions get the
+   * AWS-generated Function URLs (known after deploy); the others keep their deterministic I/O Runtime URLs.
+   *
+   * @param {string} name extension name
+   * @param {object} config extension config
+   * @param {object} spinner ora spinner
+   * @param {object} [lambdaUrls] AWS Lambda Function URLs
+   * @returns {object} action name -> url
+   */
+  getWebActionUrls (name, config, spinner, lambdaUrls) {
+    // note: 3rd arg, _isLocalDev is not used in RuntimeLib
+    // there is no such thing as --local anymore
+    if (!isLambdaEnabled(config)) {
+      return RuntimeLib.utils.getActionUrls(config, false, false, true)
+    }
+    const { urls, unresolved } = mergeActionUrls(config, lambdaUrls || readUrlCache(config, name))
+    if (unresolved.length > 0) {
+      spinner.info(chalk.yellow(`AWS Lambda URLs are only known after 'aio app deploy'; using placeholders in config.json for: ${unresolved.join(', ')}`))
+    }
+    return urls
   }
 }
 
