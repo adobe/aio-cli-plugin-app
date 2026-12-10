@@ -565,9 +565,9 @@ Deploy an Adobe I/O App
 
 ```
 USAGE
-  $ aio app deploy [-v] [--version] [--config-validation] [--actions | -a <value>...] [--web-assets] [--build]
-    [--force-build | ] [--content-hash] [--open] [-e <value>... | ] [--force-deploy | --publish | --force-publish]
-    [--force-events |  | ] [--web-optimize] [--log-forwarding-update]
+  $ aio app deploy [-v] [--version] [--config-validation] [--actions | -a <value>...] [--web-assets] [--queues]
+    [--build] [--force-build | ] [--content-hash] [--open] [-e <value>... | ] [--force-deploy | --publish |
+    --force-publish] [--force-events |  | ] [--web-optimize] [--log-forwarding-update]
 
 FLAGS
   -a, --action=<value>...           Deploy only a specific action, the flags can be specified multiple times, this will
@@ -589,6 +589,8 @@ FLAGS
       --open                        Open the default web browser after a successful deploy, only valid if your app has a
                                     front-end
       --[no-]publish                [default: true] Publish extension(s) to Exchange
+      --[no-]queues                 [default: true] Deploy queues declared in runtimeManifest.queues if any, skipped when
+                                    --action is used
       --version                     Show version
       --[no-]web-assets             [default: true] Deploy web-assets if any
       --[no-]web-optimize           [default: true if NODE_ENV=production, false otherwise] Enable optimization

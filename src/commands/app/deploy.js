@@ -25,6 +25,7 @@ const {
 const rtLib = require('@adobe/aio-lib-runtime')
 const dbLib = require('@adobe/aio-lib-db')
 const { DB_STATUS } = require('../../lib/defaults')
+const { loadQueueSdk, deployQueue } = require('../../lib/queue-helper')
 const LogForwarding = require('../../lib/log-forwarding')
 const { sendAppAssetsDeployedAuditLog, sendAppDeployAuditLog } = require('../../lib/audit-logger')
 const { setRuntimeApiHostAndAuthHandler, getAccessToken } = require('../../lib/auth-helper')
@@ -251,6 +252,11 @@ class Deploy extends BuildCommand {
       await this.provisionDatabase(config, spinner, flags, accessToken)
     }
 
+    // deploy queues if configured, skipped when deploying specific actions only
+    if (flags.queues && !filterActions) {
+      await this.provisionQueues(config, spinner, flags)
+    }
+
     if (flags.actions) {
       if (config.app.hasBackend) {
         let filterEntities
@@ -427,6 +433,63 @@ class Deploy extends BuildCommand {
     }
   }
 
+  /**
+   * Deploys the queues declared under `runtimeManifest.queues` in the app config, using the
+   * App Builder queue SDK. A queue is created if it does not exist, and updated if it exists
+   * with different settings, so this is safe on every deploy. Queues are never deleted.
+   * Queues are deployed one at a time so that a failure is attributable to a single queue.
+   *
+   * The queue service authenticates with the runtime namespace and auth key, like aio-lib-state,
+   * so no IMS access token is needed. Queue names and settings are validated by the config schema
+   * and again by the SDK, which rejects invalid values before calling the service.
+   *
+   * @param {object} config the app/extension config
+   * @param {object} spinner the ora spinner
+   * @param {object} flags the command flags
+   */
+  async provisionQueues (config, spinner, flags) {
+    const queues = config.manifest?.full?.queues
+    const queueNames = Object.keys(queues || {})
+    if (queueNames.length === 0) {
+      return
+    }
+
+    const { namespace, auth } = config.ow || {}
+    if (!namespace) {
+      throw new Error('Queue deployment requires OW namespace configuration.')
+    }
+    if (!auth) {
+      throw new Error('Queue deployment requires OW auth configuration.')
+    }
+
+    const queueSdk = loadQueueSdk()
+
+    let currentQueue
+    try {
+      spinner.start(`Deploying ${queueNames.length} queue(s)...`)
+      const client = await queueSdk.init({ ow: { namespace, auth } })
+      for (const queueName of queueNames) {
+        currentQueue = queueName
+        if (flags.verbose) {
+          spinner.info(chalk.dim(`Deploying queue '${queueName}'...`))
+          spinner.start()
+        } else {
+          spinner.text = `Deploying queue '${queueName}'...`
+        }
+        // a copy, a queue declared without settings is null
+        const { updated } = await deployQueue(client, queueName, { ...queues[queueName] })
+        if (updated && flags.verbose) {
+          spinner.info(chalk.dim(`Queue '${queueName}' already existed, its settings were updated`))
+          spinner.start()
+        }
+      }
+      spinner.succeed(chalk.green(`Deployed ${queueNames.length} queue(s): ${queueNames.join(', ')}`))
+    } catch (error) {
+      spinner.fail(chalk.red(currentQueue ? `Queue deployment failed for '${currentQueue}'` : 'Queue deployment failed'))
+      throw error
+    }
+  }
+
   async publishExtensionPoints (deployConfigs, aioConfig, force) {
     const libConsoleCLI = await this.getLibConsoleCLI()
 
@@ -485,6 +548,11 @@ Deploy.flags = {
   }),
   'web-assets': Flags.boolean({
     description: '[default: true] Deploy web-assets if any',
+    default: true,
+    allowNo: true
+  }),
+  queues: Flags.boolean({
+    description: '[default: true] Deploy queues declared in runtimeManifest.queues if any, skipped when --action is used',
     default: true,
     allowNo: true
   }),

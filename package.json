@@ -13,6 +13,7 @@
     "@adobe/aio-lib-db": "^1.0.0",
     "@adobe/aio-lib-env": "^3",
     "@adobe/aio-lib-ims": "^8",
+    "app-builder-native-queue-sdk-poc": "^0.1.0",
     "@adobe/aio-lib-runtime": "^7.1.3",
     "@adobe/aio-lib-templates": "^3",
     "@adobe/aio-lib-web": "^7.0.6",

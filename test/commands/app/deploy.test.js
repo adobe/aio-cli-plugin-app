@@ -36,6 +36,10 @@ const mockRuntimeLib = require('@adobe/aio-lib-runtime')
 jest.mock('@adobe/aio-lib-db')
 const mockDbLib = require('@adobe/aio-lib-db')
 
+// virtual: the queue SDK is private and not necessarily installed
+jest.mock('app-builder-native-queue-sdk-poc', () => ({ init: jest.fn() }), { virtual: true })
+const mockQueueSdk = require('app-builder-native-queue-sdk-poc')
+
 jest.mock('@adobe/aio-lib-core-config')
 const mockConfig = require('@adobe/aio-lib-core-config')
 const MOCK_ACCESS_TOKEN = 'mocktoken'
@@ -302,6 +306,11 @@ test('flags', async () => {
   expect(typeof TheCommand.flags.build.description).toBe('string')
   expect(TheCommand.flags.build.default).toEqual(true)
   expect(TheCommand.flags.build.allowNo).toEqual(true)
+
+  expect(typeof TheCommand.flags.queues).toBe('object')
+  expect(typeof TheCommand.flags.queues.description).toBe('string')
+  expect(TheCommand.flags.queues.default).toEqual(true)
+  expect(TheCommand.flags.queues.allowNo).toEqual(true)
 
   expect(typeof TheCommand.flags.actions).toBe('object')
   expect(typeof TheCommand.flags.actions.description).toBe('string')
@@ -1488,6 +1497,7 @@ describe('run', () => {
         'log-forwarding-update': true,
         open: false,
         publish: false,
+        queues: true,
         'web-assets': true
       },
       env: mockEnv,
@@ -1611,6 +1621,7 @@ describe('run', () => {
         'log-forwarding-update': true,
         open: false,
         publish: false,
+        queues: true,
         'web-assets': true
       },
       env: mockEnv,
@@ -2140,5 +2151,274 @@ describe('database provisioning', () => {
     expect(mockDbLib.init).not.toHaveBeenCalled()
     expect(mockDb.provisionStatus).not.toHaveBeenCalled()
     expect(mockDb.provisionRequest).not.toHaveBeenCalled()
+  })
+})
+
+describe('queue provisioning', () => {
+  const OW = { namespace: 'test_ns', auth: 'user:pass' }
+  const QUEUES = {
+    orders: { retentionSeconds: 3600, dlq: { maxReceiveCount: 5 } },
+    refunds: {}
+  }
+
+  const createQueueConfig = (queues = QUEUES, ow = OW) => ({
+    ow,
+    manifest: { full: { queues } }
+  })
+
+  const alreadyExists = () => Object.assign(
+    new Error('queue \'orders\' already exists with different settings'),
+    { code: 'ERROR_QUEUE_ALREADY_EXISTS' }
+  )
+
+  let mockClient
+
+  beforeEach(() => {
+    mockClient = {
+      createQueue: jest.fn().mockResolvedValue(undefined),
+      updateQueue: jest.fn().mockResolvedValue(undefined)
+    }
+    mockQueueSdk.init.mockReset()
+    mockQueueSdk.init.mockResolvedValue(mockClient)
+  })
+
+  describe('during app deploy', () => {
+    const runWithQueues = async (queues = QUEUES, ow = OW) => {
+      command.getAppExtConfigs.mockResolvedValueOnce(
+        createAppConfig({ ...command.appConfig, ...createQueueConfig(queues, ow) })
+      )
+      await command.run()
+    }
+
+    test('deploys each queue declared in runtimeManifest.queues with the runtime credentials', async () => {
+      await runWithQueues()
+
+      expect(command.error).toHaveBeenCalledTimes(0)
+      expect(mockQueueSdk.init).toHaveBeenCalledTimes(1)
+      expect(mockQueueSdk.init).toHaveBeenCalledWith({ ow: { namespace: 'test_ns', auth: 'user:pass' } })
+      expect(mockClient.createQueue).toHaveBeenCalledTimes(2)
+      expect(mockClient.createQueue).toHaveBeenNthCalledWith(1, 'orders', { retentionSeconds: 3600, dlq: { maxReceiveCount: 5 } })
+      expect(mockClient.createQueue).toHaveBeenNthCalledWith(2, 'refunds', {})
+      expect(mockClient.updateQueue).not.toHaveBeenCalled()
+      expect(mockRuntimeLib.deployActions).toHaveBeenCalledTimes(1)
+      expect(command.log).toHaveBeenCalledWith(expect.stringContaining('Successful deployment 🏄'))
+    })
+
+    test('does not need an IMS access token, the queue service uses the runtime auth key', async () => {
+      authHelper.getAccessToken.mockResolvedValueOnce({ accessToken: null, env: 'stage' })
+
+      await runWithQueues()
+
+      expect(mockClient.createQueue).toHaveBeenCalledTimes(2)
+      expect(mockRuntimeLib.deployActions).toHaveBeenCalledTimes(1)
+    })
+
+    test('deploys queues before deploying actions', async () => {
+      const order = []
+      mockClient.createQueue.mockImplementation(async () => { order.push('queue') })
+      mockRuntimeLib.deployActions.mockImplementation(async () => { order.push('actions'); return { actions: [] } })
+
+      await runWithQueues()
+
+      expect(order).toEqual(['queue', 'queue', 'actions'])
+    })
+
+    test('does not load or call the queue sdk when no queues are declared', async () => {
+      await runWithQueues({})
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+      expect(mockRuntimeLib.deployActions).toHaveBeenCalledTimes(1)
+    })
+
+    test('skips queues with --no-queues', async () => {
+      command.argv = ['--no-queues']
+      await runWithQueues()
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+      expect(mockRuntimeLib.deployActions).toHaveBeenCalledTimes(1)
+    })
+
+    test('skips queues when deploying specific actions with --action', async () => {
+      command.argv = ['--no-web-assets', '--action', 'a']
+      await runWithQueues()
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+    })
+
+    test('fails the deploy and does not deploy actions or web assets if a queue fails', async () => {
+      mockClient.createQueue.mockRejectedValueOnce(new Error('quota exceeded'))
+
+      await expect(runWithQueues()).rejects.toThrow('quota exceeded')
+
+      expect(mockClient.createQueue).toHaveBeenCalledTimes(1)
+      expect(mockRuntimeLib.deployActions).not.toHaveBeenCalled()
+      expect(mockWebLib.deployWeb).not.toHaveBeenCalled()
+    })
+
+    test('fails with a clear error if there is no runtime auth key', async () => {
+      await expect(runWithQueues(QUEUES, { namespace: 'test_ns' }))
+        .rejects.toThrow('Queue deployment requires OW auth configuration.')
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+      expect(mockRuntimeLib.deployActions).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('provisionQueues', () => {
+    test('does nothing if there is no manifest', async () => {
+      const spinner = ora()
+      await command.provisionQueues({ ow: OW }, spinner, {})
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+      expect(spinner.start).not.toHaveBeenCalled()
+    })
+
+    test('does nothing if queues is empty', async () => {
+      const spinner = ora()
+      await command.provisionQueues(createQueueConfig({}), spinner, {})
+
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+      expect(spinner.start).not.toHaveBeenCalled()
+    })
+
+    test('reports success with the deployed queue names', async () => {
+      const spinner = ora()
+      await command.provisionQueues(createQueueConfig(), spinner, {})
+
+      expect(spinner.start).toHaveBeenCalledWith(expect.stringContaining('Deploying 2 queue(s)'))
+      expect(spinner.succeed).toHaveBeenCalledWith(expect.stringContaining('orders, refunds'))
+    })
+
+    test('logs per-queue progress when verbose', async () => {
+      const spinner = ora()
+      await command.provisionQueues(createQueueConfig(), spinner, { verbose: true })
+
+      expect(spinner.info).toHaveBeenCalledWith(expect.stringContaining('Deploying queue \'orders\''))
+      expect(spinner.info).toHaveBeenCalledWith(expect.stringContaining('Deploying queue \'refunds\''))
+      expect(spinner.info).not.toHaveBeenCalledWith(expect.stringContaining('already existed'))
+    })
+
+    test('deploys a queue declared without settings (null) with default settings', async () => {
+      await command.provisionQueues(createQueueConfig({ plain: null }), ora(), {})
+
+      expect(mockClient.createQueue).toHaveBeenCalledWith('plain', {})
+    })
+
+    test('passes a copy of the settings so the sdk cannot mutate the app config', async () => {
+      const config = createQueueConfig({ orders: { delay: 5 } })
+      mockClient.createQueue.mockImplementationOnce(async (_name, options) => { options.delay = 999 })
+
+      await command.provisionQueues(config, ora(), {})
+
+      expect(config.manifest.full.queues.orders.delay).toBe(5)
+    })
+
+    test('updates a queue that already exists with different settings', async () => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(alreadyExists())
+
+      await command.provisionQueues(createQueueConfig(), spinner, {})
+
+      expect(mockClient.updateQueue).toHaveBeenCalledTimes(1)
+      expect(mockClient.updateQueue).toHaveBeenCalledWith('orders', { retentionSeconds: 3600, dlq: { maxReceiveCount: 5 } })
+      expect(mockClient.createQueue).toHaveBeenCalledTimes(2)
+      expect(spinner.succeed).toHaveBeenCalledWith(expect.stringContaining('orders, refunds'))
+      expect(spinner.info).not.toHaveBeenCalled()
+    })
+
+    test('says so when verbose and an existing queue was updated', async () => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(alreadyExists())
+
+      await command.provisionQueues(createQueueConfig(), spinner, { verbose: true })
+
+      expect(spinner.info).toHaveBeenCalledWith(expect.stringContaining('Queue \'orders\' already existed, its settings were updated'))
+    })
+
+    test('does not send fifo when updating, it cannot be changed after creation', async () => {
+      mockClient.createQueue.mockRejectedValueOnce(alreadyExists())
+
+      await command.provisionQueues(createQueueConfig({ orders: { fifo: true, delay: 5 } }), ora(), {})
+
+      expect(mockClient.updateQueue).toHaveBeenCalledWith('orders', { delay: 5 })
+    })
+
+    test.each([
+      ['only fifo', { fifo: true }],
+      ['no settings', {}]
+    ])('fails if an existing queue differs and there is nothing to update (%s)', async (_desc, settings) => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(alreadyExists())
+
+      await expect(command.provisionQueues(createQueueConfig({ orders: settings }), spinner, {}))
+        .rejects.toMatchObject({ code: 'ERROR_QUEUE_ALREADY_EXISTS' })
+
+      expect(mockClient.updateQueue).not.toHaveBeenCalled()
+      expect(spinner.fail).toHaveBeenCalledWith(expect.stringContaining('\'orders\''))
+    })
+
+    test('stops at the first failure and names the failing queue', async () => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(new Error('boom'))
+
+      await expect(command.provisionQueues(createQueueConfig(), spinner, {})).rejects.toThrow('boom')
+
+      expect(mockClient.createQueue).toHaveBeenCalledTimes(1)
+      expect(mockClient.updateQueue).not.toHaveBeenCalled()
+      expect(spinner.fail).toHaveBeenCalledWith(expect.stringContaining('failed for \'orders\''))
+    })
+
+    test('names the failing queue if updating it fails', async () => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(alreadyExists())
+      mockClient.updateQueue.mockRejectedValueOnce(new Error('update failed'))
+
+      await expect(command.provisionQueues(createQueueConfig(), spinner, {})).rejects.toThrow('update failed')
+
+      expect(spinner.fail).toHaveBeenCalledWith(expect.stringContaining('failed for \'orders\''))
+    })
+
+    test('fails without a queue name if the sdk cannot be initialized', async () => {
+      const spinner = ora()
+      mockQueueSdk.init.mockRejectedValueOnce(new Error('missing required values: apikey'))
+
+      await expect(command.provisionQueues(createQueueConfig(), spinner, {})).rejects.toThrow('missing required values')
+
+      expect(mockClient.createQueue).not.toHaveBeenCalled()
+      expect(spinner.fail).toHaveBeenCalledWith(expect.not.stringContaining(' for \''))
+    })
+
+    test('does not leak the runtime auth key in progress output', async () => {
+      const spinner = ora()
+      mockClient.createQueue.mockRejectedValueOnce(new Error('boom'))
+
+      await expect(command.provisionQueues(createQueueConfig(), spinner, { verbose: true })).rejects.toThrow('boom')
+
+      const output = [spinner.start, spinner.info, spinner.succeed, spinner.fail, spinner.warn]
+        .flatMap(fn => fn.mock.calls.flat())
+        .join('\n')
+      expect(output).not.toContain(OW.auth)
+    })
+
+    test('throws if the OW namespace is missing', async () => {
+      await expect(command.provisionQueues(createQueueConfig(QUEUES, { auth: 'user:pass' }), ora(), {}))
+        .rejects.toThrow('Queue deployment requires OW namespace configuration.')
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+    })
+
+    test('throws if the OW config is missing entirely', async () => {
+      const config = createQueueConfig()
+      delete config.ow
+
+      await expect(command.provisionQueues(config, ora(), {}))
+        .rejects.toThrow('Queue deployment requires OW namespace configuration.')
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+    })
+
+    test('throws if the OW auth key is missing', async () => {
+      await expect(command.provisionQueues(createQueueConfig(QUEUES, { namespace: 'test_ns' }), ora(), {}))
+        .rejects.toThrow('Queue deployment requires OW auth configuration.')
+      expect(mockQueueSdk.init).not.toHaveBeenCalled()
+    })
   })
 })
