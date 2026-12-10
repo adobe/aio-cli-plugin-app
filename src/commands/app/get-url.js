@@ -17,6 +17,7 @@ const { Flags, Args } = require('@oclif/core')
 const BaseCommand = require('../../BaseCommand')
 const { wrapError } = require('../../lib/app-helper')
 const { getActionUrls } = require('@adobe/aio-lib-runtime').utils
+const lambdaCompute = require('../../lib/lambda-compute')
 const yaml = require('js-yaml')
 
 class GetUrlCommand extends BaseCommand {
@@ -58,6 +59,22 @@ class GetUrlCommand extends BaseCommand {
         urls.cdn = cdnUrls
       }
 
+      // [hackathon] AWS Lambda routed actions: Function URLs come from the deploy service mapping
+      const lambdaUrls = {}
+      for (const [extName, config] of Object.entries(fullConfig.all)) {
+        if (!lambdaCompute.isLambdaEnabled(config)) continue
+        for (const { name, fullName } of lambdaCompute.splitActionsByProvider(config).lambda) {
+          for (const k of [fullName, name]) {
+            delete actionUrls[k]
+            delete cdnUrls[k]
+          }
+        }
+        Object.assign(lambdaUrls, await lambdaCompute.getLambdaActionUrls(config, { scope: extName }))
+      }
+      if (Object.keys(lambdaUrls).length > 0) {
+        urls.lambda = lambdaUrls
+      }
+
       if (flags.json) {
         this.log(JSON.stringify(urls))
       } else if (flags.yml) {
@@ -70,6 +87,13 @@ class GetUrlCommand extends BaseCommand {
         Object.entries(urls.runtime).forEach(([key, value]) => {
           this.log(chalk.blue(chalk.bold(`${key} `)) + ' - ' + chalk.blue(chalk.bold(`${value} `)))
         })
+
+        if (urls.lambda) {
+          this.log('AWS Lambda URLs')
+          Object.entries(urls.lambda).forEach(([key, value]) => {
+            this.log(chalk.blue(chalk.bold(`${key} `)) + ' - ' + chalk.blue(chalk.bold(`${value} `)))
+          })
+        }
 
         if (urls.cdn) {
           this.log('CDN URLs')
